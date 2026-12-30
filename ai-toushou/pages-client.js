@@ -39,7 +39,7 @@
       if(link){event.preventDefault();window.openOnlineAccount();}
     });
     async function api(path,body){const response=await fetch('/workbench/api/execution'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'请求失败');return data;}
-    async function refresh(){if(!credential)return;try{const [state,history]=await Promise.all([api(''),api('/jobs')]);$('pagesConnection').textContent=state.online?'执行电脑已在线':state.paired?'执行电脑离线':'尚未连接执行电脑';$('pagesPair').disabled=state.paired;$('pagesReadReport').disabled=!state.paired;
+    async function refresh(){if(!credential)return;const active=credential;try{const [state,history]=await Promise.all([api(''),api('/jobs')]);if(credential!==active)return;$('pagesConnection').textContent=state.online?'执行电脑已在线':state.paired?'执行电脑离线':'尚未连接执行电脑';$('pagesPair').disabled=state.paired;$('pagesReadReport').disabled=!state.paired;
       if(state.paired){$('pagesPairCode').textContent='';$('pagesPairArea').hidden=true;}
       $('pagesJobs').replaceChildren();for(const job of history.jobs.slice(0,5)){const p=document.createElement('p');p.textContent=`${new Date(job.created*1000).toLocaleString()} · ${job.action==='reports'?'报表读取':job.action==='identity'?'身份记录':'状态检查'} · ${({queued:'等待电脑',running:'处理中',succeeded:'读取完成',blocked:'尚未就绪',failed:'失败',interrupted:'中断',expired:'超时',cancelled:'已取消'})[job.state]||job.state}`;$('pagesJobs').append(p);}
     }catch(e){message(e.message);}}
@@ -50,7 +50,7 @@
     $('pagesPair').onclick=async()=>{try{const r=await api('/pair',{});$('pagesPairCode').textContent=r.code;$('pagesPairArea').hidden=false;message('连接码已生成，请仅在自己的执行电脑使用。');setTimeout(()=>{$('pagesPairCode').textContent='已过期，请重新生成';},r.expires_in*1000);}catch(e){message(e.message);}};
     $('pagesReadReport').onclick=async()=>{try{await api('/jobs',{action:'reports',request_key:crypto.randomUUID().replaceAll('-','')});message('已提交读取；完成后在第4步“数据复盘”查看。');await refresh();}catch(e){message(e.message);}};
     $('pagesLogout').onclick=async()=>{try{const response=await originalFetch(BACKEND+'/workbench/web/logout',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+credential},body:'{}',credentials:'omit',redirect:'error',mode:'cors'});if(!response.ok)throw Error('退出未完成，请稍后重试');clearSession();$('pagesConnected').hidden=true;$('pagesLogin').hidden=false;$('pagesPairCode').textContent='';sessionLabel('已退出工作台账号');message('');}catch(e){message(e.message);}};
-    window.addEventListener('workbench-session',()=>{if(!credential){$('pagesConnected').hidden=true;$('pagesLogin').hidden=false;$('pagesPairCode').textContent='';}});
+    window.addEventListener('workbench-session',()=>{if(!credential){$('pagesConnected').hidden=true;$('pagesLogin').hidden=false;$('pagesPairCode').textContent='';$('pagesPairArea').hidden=true;$('pagesJobs').replaceChildren();$('pagesLogin').reset();$('pagesUsername').value='';$('pagesPassword').value='';sessionLabel('请登录在线工作台');}});
     setInterval(()=>{if(!document.hidden&&credential)refresh();},10000);
   });
 })();

@@ -20,6 +20,27 @@
     for(const r of d.rows){const tr=element('tr','');[r.title,r.spend,r.revenue,r.orders,r.roi,r.impressions].forEach(v=>tr.append(element('td',v)));table.append(tr);}
     table.querySelectorAll('th,td').forEach(c=>{c.style.padding='10px';c.style.borderBottom='1px solid #e5e7eb';c.style.textAlign='left';});scroll.append(table);host.append(scroll);
   }
-  async function load() {try {const r=await fetch('/workbench/api/execution/report');if(r.status===401)return;const data=await r.json();if(!r.ok||!data.ok)throw Error();draw(data.report);}catch{host.replaceChildren(element('p','报表读取失败，请稍后重试。'));}}
+  let generation=0;
+  const guest=()=>window.PAGES_WORKSPACE==='guest';
+  const loginMessage=()=>host.replaceChildren(element('p','请登录在线工作台后查看报表。'));
+  async function load() {
+    const current=++generation;
+    if(guest()){loginMessage();return;}
+    try {
+      const r=await fetch('/workbench/api/execution/report');
+      if(current!==generation)return;
+      if(r.status===401||guest()){loginMessage();return;}
+      const data=await r.json();
+      if(current!==generation)return;
+      if(!r.ok||!data.ok)throw Error();
+      draw(data.report);
+    }catch{if(current===generation)host.replaceChildren(element('p','报表读取失败，请稍后重试。'));}
+  }
+  window.addEventListener('workbench-session',()=>{
+    ++generation;
+    if(guest()){loginMessage();return;}
+    host.replaceChildren(element('p','正在读取当前工作区报表…'));
+    load();
+  });
   load();setInterval(()=>{if(!document.hidden)load();},15000);
 })();
