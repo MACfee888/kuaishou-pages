@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data: blob:; connect-src 'self' https://119.45.123.213; font-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'">
-<script src="./pages-client.js?v=9b2cdcf87eb2"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data: blob:; media-src blob:; connect-src 'self' https://119.45.123.213; font-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<script src="./pages-client.js?v=19f224553e65"></script>
 <style>
 #pagesAccount{border:1px solid #d5dce5;border-radius:16px;width:min(680px,92vw);max-height:88vh;padding:24px;color:#172033;background:white}
 #pagesAccount::backdrop{background:#17203366}.pagesAccountHead{display:flex;align-items:center;justify-content:space-between;gap:20px}
@@ -562,7 +562,7 @@ table.t2{width:100%;border-collapse:collapse;font-size:12px}
 
 <div class="p2" id="p4">
 <section id="verifiedReport" style="background:white;border:1px solid #e5e7eb;border-radius:12px;padding:20px;margin-bottom:20px">正在读取已核对报表…</section>
-<script src="./report.js?v=9303a2235c3e" defer></script>
+<script src="./report.js?v=08a7a49631bb" defer></script>
   <div class="p2in">
     <div class="p2hd">
       <h2>4 · 数据复盘</h2>
@@ -624,8 +624,8 @@ table.t2{width:100%;border-collapse:collapse;font-size:12px}
     </div>
 
     <div class="card2" style="margin-top:14px">
-      <div class="c2h"><span class="n">4</span>执行记录<span class="sub2" id="p4hisn"></span></div>
-      <div class="c2b" style="max-height:320px"><table class="t2" id="p4his"></table></div>
+      <div class="c2h"><span class="n">4</span>执行记录<span class="sub2" id="pagesHistoryCount"></span></div>
+      <div class="c2b" style="max-height:320px"><table class="t2" id="pagesHistory"></table></div>
       <div class="p2tip" id="p4hisTip">每一轮都留痕。有执行动作（暂停/加预算）时仅保存在当前工作区；没有动作的轮次只在这里记，不打扰。</div>
     </div>
   </div>
@@ -681,26 +681,24 @@ table.t2{width:100%;border-collapse:collapse;font-size:12px}
     </div>
 
     <div class="card2" style="margin-top:14px">
-      <div class="c2h"><span class="n">3</span>AI 混剪 · 直接出片<span class="sub2" id="p3mixSub">MoneyPrinterTurbo 本地渲染</span></div>
-      <div class="field"><label>素材目录</label><div style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap"><input id="p3mixDir" placeholder="放 mp4 / jpg 的文件夹" style="width:330px;min-width:180px;max-width:100%;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;font-size:12px"><button class="p3pick" id="p3mixPick">选择文件夹</button></div></div>
-      <div class="field"><label>单镜时长</label><select class="selin" id="p3mixClip">
-        <option value="2">2 秒</option><option value="3" selected>3 秒</option><option value="4">4 秒</option></select></div>
-      <div class="field"><label>字幕</label><select class="selin" id="p3mixSubOn">
-        <option value="1" selected>开（自动断句）</option><option value="0">关</option></select></div>
-      <div class="p2act" style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn2" id="p3mixRun">按上面脚本出片</button>
-        <button class="btn2" id="p3mixRefresh">刷新任务</button>
-        <div class="res" id="p3mixRes"></div>
+      <div class="c2h"><span class="n">3</span>图片成片</div>
+      <div class="field"><label for="pagesVideoFiles">商品图片</label><input type="file" id="pagesVideoFiles" accept="image/png,image/jpeg,image/webp" multiple></div>
+      <div class="field"><label for="pagesVideoSeconds">每张图时长</label><select class="selin" id="pagesVideoSeconds"><option value="5">5 秒</option><option value="3">3 秒</option></select></div>
+      <div class="field"><label for="pagesVideoCaptions">画面字幕</label><textarea id="pagesVideoCaptions" rows="4" maxlength="440" placeholder="按图片顺序，每张图写一行"></textarea></div>
+      <div class="p2act">
+        <button class="btn2" id="pagesVideoStart" type="button">生成视频</button>
+        <button class="btn2" id="pagesVideoCancel" type="button" hidden>取消</button>
+        <span id="pagesVideoStatus" role="status"></span>
+        <a class="btn2" id="pagesVideoDownload" hidden>下载成片</a>
       </div>
-      <div class="c2b" style="max-height:230px"><table class="t2" id="p3mixLog"></table></div>
-      <div class="p2tip">用第 2 步生成的口播稿做配音（Edge-TTS 普通话），素材目录里的 mp4/jpg 按单镜时长切块拼接，出片在 mix_output。出完可直接填到下面上传，一条链路走完。</div>
+      <video id="pagesVideoPreview" controls playsinline style="max-width:100%;max-height:460px;margin:0 auto" hidden></video>
+      <div class="p2tip">选择 1 至 8 张 JPG、PNG 或 WebP 图片，使用上方宽高比生成无声视频。渲染时请保持页面可见，素材在浏览器内处理。</div>
     </div>
-
     <div class="card2" style="margin-top:14px">
       <div class="c2h"><span class="n">4</span>上传磁力金牛视频库<span class="sub2" id="p3upProd"></span></div>
       <div class="field"><label>成片文件</label><input type="file" id="p3file" accept="video/*" style="font-size:12px;max-width:280px"></div>
-      <div class="field"><label>本机成片路径</label><div style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap"><input id="p3path" placeholder="D:\成片\唇膏_30s.mp4" style="width:420px;min-width:180px;max-width:100%;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;font-size:12px"><button class="p3pick" id="p3pickFile">选本机文件</button></div></div>
-      <div class="p2act"><button class="btn2" id="p3upload">上传到账户视频库</button><div class="res" id="p3upRes"></div></div>
+      <div class="field"><label>本机成片路径</label><div style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap"><input id="p3path" placeholder="D:\成片\唇膏_30s.mp4" style="width:420px;min-width:180px;max-width:100%;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;font-size:12px"><button class="p3pick" id="p3pickFile" disabled>选本机文件</button></div></div>
+      <div class="p2act"><button class="btn2" id="p3upload" disabled>等待金牛视频库接入</button><div class="res" id="p3upRes"></div></div>
       <div class="c2b" style="max-height:230px"><table class="t2" id="p3vlog"></table></div>
       <div class="p2tip">走 filemanage/video/upload，成功返回 photo_id，计划建好后直接选这条素材。硬性门槛：分辨率 ≥720p、码率 ≥1000kbps、帧率 ≥20fps、5 秒–10 分钟、小于 100M，不合格接口会直接回原因。每次上传都记进视频档案。</div>
     </div>
@@ -1900,7 +1898,7 @@ let P3ROWS = [], P3SCRIPT = null;
 function p3open(){
   const el = $('#p3'); if (!el) return;
   setNav(3); el.classList.add('on'); document.body.style.overflow = 'hidden';
-  p3load(); p3vlog(); p3mixinfo();
+  p3load();
 }
 function p3close(){ $('#p3').classList.remove('on'); setNav(1); document.body.style.overflow = ''; }
 
@@ -2760,7 +2758,7 @@ async function p4load(){
     $('#p4last').textContent='复盘数据尚未读取';
     $('#p4tab').innerHTML='<tr><td style="padding:14px;white-space:normal">'+esc((m && m.error) || '复盘服务暂不可用')+'。请在账号核验与任务页查看接入状态。</td></tr>';
     $('#p4acts').innerHTML='<tr><td style="padding:14px">未执行计划调整。</td></tr>';
-    $('#p4his').innerHTML='<tr><td style="padding:14px">执行历史尚未接入。</td></tr>';
+    window.loadWorkbenchHistory();
   }
   const rm = (k.cfg && k.cfg.refresh_min) || 30;
   if (P4T) clearInterval(P4T);
@@ -2812,31 +2810,9 @@ function p4render(m){
       '<td style="white-space:normal">' + esc(al.why) + '<br><span style="color:var(--ink2)">建议：' + esc(al.advice) + '</span></td></tr>').join('');
     $('#p4acts').innerHTML = html;
   }
-  p4history();
+  window.loadWorkbenchHistory();
 }
 
-async function p4history(){
-  const r = await fetch(BRIDGE + '/api/monitor/history?n=20').then(x => x.json()).catch(() => ({rows: []}));
-  const rows = (r.rows || []).slice().reverse();
-  $('#p4hisn').textContent = rows.length ? (rows.length + ' 轮') : '';
-  if (!rows.length){
-    $('#p4his').innerHTML = '<tr><td style="padding:12px;color:var(--ink2)">还没有执行记录，跑一轮就会留痕。</td></tr>';
-    return;
-  }
-  $('#p4his').innerHTML = '<tr><th>时间</th><th class="num">计划</th><th>测品/成熟</th><th>判定</th><th style="white-space:normal">处置</th><th class="num">预警</th><th>飞书</th></tr>' +
-    rows.map(h => {
-      const jt = Object.keys(h.judge || {}).map(k => k + ' ' + h.judge[k]).join(' · ') || '—';
-      const at = (h.acts || []).length
-        ? h.acts.map(a => esc(a.act) + ' ' + esc(a.cid) + (a.ok ? ' ✅' : ' ❌')).join('<br>')
-        : '无';
-      const stg = h.stage ? ('测 ' + (h.stage.test || 0) + ' / 成 ' + (h.stage.scale || 0)) : '—';
-      const al = h.alerts || 0;
-      const fp = ((h.acts || []).length || al) ? (h.push === true ? '已推' : (h.push === false ? '失败' : '—')) : '—';
-      return '<tr><td>' + esc((h.ts || '').slice(5, 16)) + '</td><td class="num">' + (h.rows || 0) + '</td>' +
-        '<td style="white-space:nowrap">' + stg + '</td><td style="white-space:normal">' + esc(jt) + '</td>' +
-        '<td style="white-space:normal">' + at + '</td><td class="num">' + (al || '—') + '</td><td>' + fp + '</td></tr>';
-    }).join('');
-}
 
 async function p4run(execute){
   $('#p4Run').disabled = true;
@@ -2901,5 +2877,5 @@ window.addEventListener('workbench-session',e=>{
  try{const saved=JSON.parse(localStorage.getItem(P2ROI_KEY)||'null');if(saved)Object.assign(P2R,saved);}catch(_){}
  // Report rendering and session invalidation are handled by report.js.
 });
-</script></body>
+</script><script src="./pages-video.js?v=0ef58a5bf657"></script></body>
 </html>
