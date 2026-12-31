@@ -3,10 +3,10 @@
   'use strict';
   const BACKEND='https://119.45.123.213';
   const originalFetch=window.fetch.bind(window);
-  let credential=null, expires=0, workspace='guest';
+  let credential=null, expires=0, workspace='guest', sessionGeneration=0;
   window.PAGES_WORKSPACE='guest';
   const localResponse=(message,status=409)=>Promise.resolve(new Response(JSON.stringify({ok:false,error:message}),{status,headers:{'Content-Type':'application/json'}}));
-  function clearSession(){credential=null;expires=0;workspace='guest';window.PAGES_WORKSPACE='guest';window.dispatchEvent(new CustomEvent('workbench-session',{detail:{workspace:'guest'}}));}
+  function clearSession(){sessionGeneration++;credential=null;expires=0;workspace='guest';window.PAGES_WORKSPACE='guest';window.dispatchEvent(new CustomEvent('workbench-session',{detail:{workspace:'guest'}}));}
   function sessionLabel(text){const e=document.getElementById('pagesSession');if(e)e.textContent=text;}
   window.fetch=async(input,options={})=>{
     const path=typeof input==='string'?input:'';
@@ -14,8 +14,10 @@
     if(!credential||Date.now()>=expires){if(credential)clearSession();return localResponse('请先登录在线工作台');}
     const url=new URL(path,BACKEND);
     if(url.origin!==BACKEND||!url.pathname.startsWith('/workbench/api/'))return localResponse('请求地址不受支持');
+    const generation=sessionGeneration;
     const headers=new Headers(options.headers||{});headers.set('Authorization','Bearer '+credential);
     const response=await originalFetch(url.href,{...options,headers,credentials:'omit',redirect:'error',mode:'cors'});
+    if(generation!==sessionGeneration)return localResponse('工作区已切换，请重试');
     if(response.status===401){clearSession();sessionLabel('登录已过期，请重新登录');}
     return response;
   };
@@ -76,7 +78,7 @@
     }catch(e){if(credential===active){message(e.message);drawHistory([],'执行记录读取失败，请刷新重试。');}}}
     $('pagesLogin').onsubmit=async event=>{event.preventDefault();$('pagesLoginSubmit').disabled=true;message('正在连接工作台服务器…');
       try{const response=await originalFetch(BACKEND+'/workbench/web/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',mode:'cors',body:JSON.stringify({username:$('pagesUsername').value.trim(),password:$('pagesPassword').value})});const result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'登录失败');
-        credential=result.token;expires=Date.now()+result.expires_in*1000;workspace=result.workspace_id;window.PAGES_WORKSPACE=workspace;sessionLabel('已登录：'+result.username);$('pagesLogin').hidden=true;$('pagesConnected').hidden=false;message('登录成功。');window.dispatchEvent(new CustomEvent('workbench-session',{detail:{workspace}}));await refresh();
+        sessionGeneration++;credential=result.token;expires=Date.now()+result.expires_in*1000;workspace=result.workspace_id;window.PAGES_WORKSPACE=workspace;sessionLabel('已登录：'+result.username);$('pagesLogin').hidden=true;$('pagesConnected').hidden=false;message('登录成功。');window.dispatchEvent(new CustomEvent('workbench-session',{detail:{workspace}}));await refresh();
       }catch(e){message(e instanceof TypeError?'无法连接后台。请检查网络或访问权限；未修改任何平台数据。':e.message);}finally{$('pagesPassword').value='';$('pagesLoginSubmit').disabled=false;}};
     $('pagesPair').onclick=async()=>{try{const r=await api('/pair',{});$('pagesPairCode').textContent=r.code;$('pagesPairArea').hidden=false;message('连接码已生成，请仅在自己的执行电脑使用。');setTimeout(()=>{$('pagesPairCode').textContent='已过期，请重新生成';},r.expires_in*1000);}catch(e){message(e.message);}};
     $('pagesReadReport').onclick=async()=>{try{await api('/jobs',{action:'reports',request_key:crypto.randomUUID().replaceAll('-','')});message('已提交读取；完成后在第4步“数据复盘”查看。');await refresh();}catch(e){message(e.message);}};

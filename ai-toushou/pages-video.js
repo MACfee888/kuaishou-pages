@@ -7,17 +7,27 @@
   const cancel = byId('pagesVideoCancel');
   const preview = byId('pagesVideoPreview');
   const download = byId('pagesVideoDownload');
+  const save = byId('pagesVideoSave');
+  const library = byId('pagesVideoLibrary');
   let active;
   let output;
+  let outputBlob;
+  let libraryGeneration = 0;
+  let sessionGeneration = 0;
+  let requests = new AbortController();
+
+  const signedIn = () => Boolean(window.PAGES_WORKSPACE && window.PAGES_WORKSPACE !== 'guest');
+  const currentSession = generation => generation === sessionGeneration && signedIn();
 
   function clearOutput() {
     preview.pause();
     preview.removeAttribute('src');
     preview.load();
-    preview.hidden = download.hidden = true;
+    preview.hidden = download.hidden = save.hidden = true;
     download.removeAttribute('href');
     if (output) URL.revokeObjectURL(output);
     output = undefined;
+    outputBlob = undefined;
   }
 
   function fit(context, image, width, height) {
@@ -47,6 +57,71 @@
     context.textAlign = 'center';
     context.textBaseline = 'top';
     lines.forEach((line, index) => context.fillText(line, width / 2, top + index * step));
+  }
+
+  async function loadLibrary() {
+    const generation = ++libraryGeneration;
+    const session = sessionGeneration;
+    const {signal} = requests;
+    library.replaceChildren();
+    if (!signedIn()) {
+      library.textContent = '登录在线工作台后，可在这里管理已保存成片。';
+      return;
+    }
+    try {
+      const response = await fetch('/workbench/api/videos', {signal});
+      const result = await response.json();
+      if (generation !== libraryGeneration || !currentSession(session)) return;
+      if (!response.ok || !result.ok) throw new Error(result.error || '视频库读取失败');
+      if (!result.videos.length) {
+        library.textContent = '当前工作区还没有保存的成片。';
+        return;
+      }
+      for (const video of result.videos) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0';
+        const label = document.createElement('span');
+        const extension = video.media_type === 'video/mp4' ? 'MP4' : 'WebM';
+        label.textContent = extension + ' 成片 · ' + Math.ceil(video.size / 1024 / 1024) + ' MB · ' + new Date(video.created * 1000).toLocaleString();
+        const get = document.createElement('button');
+        get.className = 'btn2'; get.type = 'button'; get.textContent = '下载';
+        get.onclick = async () => {
+          if (!currentSession(session)) return;
+          get.disabled = true;
+          try {
+            const fileResponse = await fetch('/workbench/api/videos/' + video.id, {signal});
+            if (!currentSession(session)) return;
+            if (!fileResponse.ok) throw new Error('下载失败，请刷新后重试');
+            const blob = await fileResponse.blob();
+            if (!currentSession(session)) return;
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url; link.download = '工作台成片.' + (extension === 'MP4' ? 'mp4' : 'webm');
+            link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } catch (error) { if (currentSession(session)) status.textContent = error.message || '下载失败'; }
+          finally { get.disabled = false; }
+        };
+        const remove = document.createElement('button');
+        remove.className = 'btn2'; remove.type = 'button'; remove.textContent = '删除';
+        remove.onclick = async () => {
+          if (!currentSession(session) || !window.confirm('删除这条工作区成片？')) return;
+          remove.disabled = true;
+          try {
+            const deleted = await fetch('/workbench/api/videos/' + video.id + '/delete', {
+              method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}', signal});
+            const result = await deleted.json();
+            if (!currentSession(session)) return;
+            if (!deleted.ok || !result.ok) throw new Error(result.error || '删除失败');
+            await loadLibrary();
+          } catch (error) { if (currentSession(session)) status.textContent = error.message || '删除失败'; }
+          finally { remove.disabled = false; }
+        };
+        row.append(label, get, remove);
+        library.append(row);
+      }
+    } catch (error) {
+      if (generation === libraryGeneration && currentSession(session)) library.textContent = error.message || '视频库读取失败';
+    }
   }
 
   async function record(canvas, images, captions, seconds, format, signal) {
@@ -94,6 +169,8 @@
   }
 
   start.onclick = async () => {
+    if (active) return;
+    const session = sessionGeneration;
     const selected = [...files.files];
     if (selected.length < 1 || selected.length > 8 || selected.some(file => file.size > 8 * 1024 ** 2)) {
       status.textContent = '请选择 1 至 8 张图片，每张不超过 8 MB。';
@@ -137,13 +214,15 @@
       canvas.width = landscape ? 1280 : 720;
       canvas.height = landscape || square ? 720 : 1280;
       const blob = await record(canvas, images, captions, seconds, format, controller.signal);
-      if (!blob) return;
+      if (!blob || session !== sessionGeneration) return;
+      outputBlob = blob;
       output = URL.createObjectURL(blob);
       const extension = blob.type.startsWith('video/mp4') ? 'mp4' : 'webm';
       preview.src = download.href = output;
       download.download = '工作台成片.' + extension;
       preview.hidden = download.hidden = false;
-      status.textContent = '已生成 ' + (selected.length * seconds) + ' 秒 ' + extension.toUpperCase() + ' 视频。';
+      status.textContent = '已生成 ' + (selected.length * seconds) + ' 秒 ' + extension.toUpperCase() + ' 视频，可下载或保存到在线工作台。';
+      save.hidden = false;
     } catch (error) {
       if (!controller.signal.aborted) status.textContent = error.message || '生成失败，请检查图片格式。';
     } finally {
@@ -151,14 +230,44 @@
       active = undefined;
       start.disabled = false;
       cancel.hidden = true;
-      if (controller.signal.aborted) status.textContent = '已取消。';
+      if (controller.signal.aborted && session === sessionGeneration) status.textContent = '已取消。';
+    }
+  };
+  save.onclick = async () => {
+    if (!outputBlob) return;
+    if (!signedIn()) { status.textContent = '请登录在线工作台后保存。'; return; }
+    const session = sessionGeneration;
+    const {signal} = requests;
+    const extension = outputBlob.type.startsWith('video/mp4') ? 'mp4' : 'webm';
+    const form = new FormData();
+    form.append('video', new File([outputBlob], '工作台成片.' + extension, {type: outputBlob.type}));
+    save.disabled = true;
+    status.textContent = '正在保存到当前工作区…';
+    try {
+      const response = await fetch('/workbench/api/videos', {method: 'POST', body: form, signal});
+      const result = await response.json();
+      if (!currentSession(session)) return;
+      if (!response.ok || !result.ok) throw new Error(result.error || '保存失败');
+      status.textContent = '已保存到当前在线工作区（' + Math.ceil(result.video.size / 1024 / 1024) + ' MB）。';
+      await loadLibrary();
+    } catch (error) {
+      if (currentSession(session)) status.textContent = error.message || '保存失败，请登录后重试。';
+    } finally {
+      if (currentSession(session)) save.disabled = false;
     }
   };
   cancel.onclick = () => active?.abort();
   window.addEventListener('workbench-session', () => {
+    sessionGeneration++;
+    requests.abort();
+    requests = new AbortController();
     active?.abort();
+    save.disabled = false;
     files.value = byId('pagesVideoCaptions').value = '';
     clearOutput();
     status.textContent = '';
+    loadLibrary();
   });
+  loadLibrary();
 })();
+
